@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sobreviva à Bola Amarela</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07090d;color:#fff;font-family:Arial,sans-serif}canvas{display:block;width:100vw;height:100vh;touch-action:none}
+#hud{position:fixed;inset:12px 12px auto;display:flex;justify-content:space-between;gap:7px;pointer-events:none;text-shadow:0 2px 5px #000;font-weight:800;flex-wrap:wrap}.pill{background:#111d;padding:9px 12px;border:1px solid #ffffff28;border-radius:12px}
+#overlay{position:fixed;inset:0;display:grid;place-items:center;background:#05070be8;padding:18px}.panel{max-width:460px;width:100%;text-align:center;background:linear-gradient(160deg,#202735,#0d1119);border:1px solid #ffffff2b;border-radius:22px;padding:25px;box-shadow:0 20px 80px #000}h1{margin:0 0 8px;font-size:clamp(27px,7vw,40px);color:#ffd42a;text-shadow:0 3px 0 #8b5a00}p{line-height:1.5;color:#d7deea}button{border:0;border-radius:12px;padding:13px 20px;font-weight:900;font-size:16px;background:#ffd42a;color:#17130a;cursor:pointer}small{color:#aab4c5}
+#mobile{position:fixed;bottom:16px;left:16px;display:none;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px);gap:5px}#mobile button{padding:0;background:#ffffff25;color:white;border:1px solid #ffffff45;font-size:20px;touch-action:none}#mobile button:nth-child(1){grid-column:2}#mobile button:nth-child(2){grid-column:1;grid-row:2}#mobile button:nth-child(3){grid-column:2;grid-row:2}#mobile button:nth-child(4){grid-column:3;grid-row:2}
+#flashBtn{position:fixed;right:17px;bottom:25px;width:62px;height:62px;border-radius:50%;background:#e7e7e7;color:#111;border:3px solid #777;display:none;font-size:25px;padding:0;box-shadow:0 4px 15px #0009}
+@media(pointer:coarse){#mobile{display:grid}#flashBtn{display:block}}
+</style></head><body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="pill">⏱ <span id="time">0.0</span>s</div><div class="pill">❤️ <span id="lives">3</span></div><div class="pill">🗝️ <span id="keys">0</span>/3</div><div class="pill">🚪 <span id="door">TRANCADA</span></div></div>
+<div id="overlay"><div class="panel"><h1>BOLA AMARELA</h1><p>Você está preso em uma casa escura. Encontre as <b>3 chaves</b> espalhadas pelos cômodos para destrancar a porta de saída. A Bola Amarela está à solta!</p><p>🔦 Você <b>já começa com a lanterna</b> ligada e pode alternar quando quiser.<br><b>PC:</b> WASD/setas para andar, F para ligar/desligar a lanterna.<br><b>Celular:</b> use as setas e o botão da lanterna.</p><button id="start">ENTRAR NA CASA</button><p><small>Encontre as chaves. Abra a porta. Não seja pego.</small></p></div></div>
+<div id="mobile"><button data-k="arrowup">▲</button><button data-k="arrowleft">◀</button><button data-k="arrowdown">▼</button><button data-k="arrowright">▶</button></div><button id="flashBtn" aria-label="Lanterna">🔦</button>
+<script>
+(()=> {
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');let W,H,player,monster,keysFound=[],keysDown={},running=false,elapsed=0,lives=3,last=0,invuln=0,flashlight=true,won=false;
+const $=id=>document.getElementById(id);
+function resize(){let d=devicePixelRatio||1;canvas.width=innerWidth*d;canvas.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0);W=innerWidth;H=innerHeight;if(player){player.x=Math.min(W-30,Math.max(30,player.x));player.y=Math.min(H-30,Math.max(70,player.y));}}
+addEventListener('resize',resize);resize();
+const room={x:28,y:52,w:()=>W-56,h:()=>H-82};
+function reset(){player={x:W/2,y:H-115,r:12,speed:190};monster={x:W/2,y:105,r:19,speed:68};keysFound=[];elapsed=0;lives=3;invuln=0;flashlight=true;won=false;
+const spots=[[W*.19,H*.25],[W*.78,H*.27],[W*.52,H*.72]];keysFound=spots.map((p,i)=>({x:p[0],y:p[1],got:false,n:i}));
+updateHud();}
+function updateHud(){ $('time').textContent=elapsed.toFixed(1);$('lives').textContent=lives;$('keys').textContent=keysFound.filter(k=>k.got).length;$('door').textContent=keysFound.every(k=>k.got)?'ABERTA':'TRANCADA';}
+function toggleFlash(){flashlight=!flashlight;}
+$('flashBtn').onclick=toggleFlash;
+$('start').onclick=()=>{reset();running=true;$('overlay').style.display='none';last=performance.now();requestAnimationFrame(loop);};
+addEventListener('keydown',e=>{let k=e.key.toLowerCase();keysDown[k]=true;if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();if(k==='f'&&!e.repeat)toggleFlash();});
+addEventListener('keyup',e=>keysDown[e.key.toLowerCase()]=false);
+document.querySelectorAll('#mobile [data-k]').forEach(b=>{let k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();keysDown[k]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>keysDown[k]=false));});
+function loop(now){if(!running)return;let dt=Math.min(.035,(now-last)/1000);last=now;elapsed+=dt;invuln=Math.max(0,invuln-dt);
+let dx=(keysDown['arrowright']||keysDown['d']?1:0)-(keysDown['arrowleft']||keysDown['a']?1:0),dy=(keysDown['arrowdown']||keysDown['s']?1:0)-(keysDown['arrowup']||keysDown['w']?1:0),len=Math.hypot(dx,dy)||1;
+player.x=Math.max(43,Math.min(W-43,player.x+dx/len*player.speed*dt));player.y=Math.max(78,Math.min(H-43,player.y+dy/len*player.speed*dt));
+let vx=player.x-monster.x,vy=player.y-monster.y,d=Math.hypot(vx,vy)||1;monster.speed=68+Math.min(100,elapsed*1.45);monster.x+=vx/d*monster.speed*dt;monster.y+=vy/d*monster.speed*dt;
+keysFound.forEach(k=>{if(!k.got&&Math.hypot(player.x-k.x,player.y-k.y)<27)k.got=true;});
+if(d<player.r+monster.r&&invuln<=0){lives--;invuln=1.4;let a=Math.atan2(player.y-monster.y,player.x-monster.x);player.x=Math.max(43,Math.min(W-43,player.x+Math.cos(a)*65));player.y=Math.max(78,Math.min(H-43,player.y+Math.sin(a)*65));if(lives<=0){end(false);return;}}
+if(keysFound.every(k=>k.got)&&Math.hypot(player.x-W/2,player.y-65)<34){end(true);return;}
+updateHud();draw(now/1000);requestAnimationFrame(loop);}
+function draw(t){ctx.clearRect(0,0,W,H);ctx.fillStyle='#080b10';ctx.fillRect(0,0,W,H);
+ctx.fillStyle='#28241d';ctx.fillRect(28,52,W-56,H-82);ctx.strokeStyle='#8d8067';ctx.lineWidth=7;ctx.strokeRect(28,52,W-56,H-82);
+// interior walls and room divisions
+ctx.strokeStyle='#665c4a';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(W*.34,55);ctx.lineTo(W*.34,H*.48);ctx.moveTo(W*.34,H*.48);ctx.lineTo(W*.66,H*.48);ctx.moveTo(W*.68,H*.52);ctx.lineTo(W*.68,H-35);ctx.stroke();
+ctx.fillStyle='#bda66a';ctx.fillRect(W/2-25,50,50,12);ctx.fillStyle='#19140d';ctx.fillRect(W/2-17,52,34,7);ctx.fillStyle='#f1d16b';ctx.font='bold 11px Arial';ctx.textAlign='center';ctx.fillText(keysFound.every(k=>k.got)?'SAÍDA ABERTA':'PORTA',W/2,42);
+ctx.fillStyle='#453c30';ctx.fillRect(W*.08,H*.16,50,28);ctx.fillRect(W*.75,H*.58,65,30);ctx.fillRect(W*.42,H*.84,55,25);
+keysFound.forEach(k=>{if(k.got)return;ctx.save();ctx.translate(k.x,k.y);ctx.rotate(Math.sin(t*3+k.n)*.15);ctx.shadowColor='#ffd84d';ctx.shadowBlur=15;ctx.strokeStyle='#ffd84d';ctx.lineWidth=4;ctx.beginPath();ctx.arc(-5,0,7,0,Math.PI*2);ctx.moveTo(2,0);ctx.lineTo(18,0);ctx.lineTo(18,6);ctx.moveTo(12,0);ctx.lineTo(12,5);ctx.stroke();ctx.restore();});
+ctx.save();ctx.translate(monster.x,monster.y);ctx.shadowColor='#ffd21c';ctx.shadowBlur=18;ctx.fillStyle='#e7bd00';ctx.beginPath();ctx.arc(0,0,monster.r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#1b1400';ctx.beginPath();ctx.arc(-7,-4,3,0,7);ctx.arc(7,-4,3,0,7);ctx.fill();ctx.restore();
+ctx.save();ctx.globalAlpha=invuln>0&&Math.floor(t*14)%2===0?.35:1;ctx.shadowColor='#ff2424';ctx.shadowBlur=15;let ball=ctx.createRadialGradient(player.x-5,player.y-6,2,player.x,player.y,player.r+3);ball.addColorStop(0,'#ffaaaa');ball.addColorStop(.35,'#ff3b3b');ball.addColorStop(1,'#a90000');ctx.fillStyle=ball;ctx.beginPath();ctx.arc(player.x,player.y,player.r+2,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='rgba(255,255,255,.7)';ctx.beginPath();ctx.arc(player.x-4,player.y-5,2.5,0,Math.PI*2);ctx.fill();ctx.restore();
+// darkness and flashlight cone; player starts with flashlight ON
+ctx.save();ctx.fillStyle='rgba(0,0,0,.88)';ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation='destination-out';
+if(flashlight){let angle=Math.atan2((keysDown['arrowdown']||keysDown['s']?1:0)-(keysDown['arrowup']||keysDown['w']?1:0),(keysDown['arrowright']||keysDown['d']?1:0)-(keysDown['arrowleft']||keysDown['a']?1:0));if(!isFinite(angle))angle=-Math.PI/2;let grad=ctx.createRadialGradient(player.x,player.y,8,player.x,player.y,235);grad.addColorStop(0,'rgba(0,0,0,1)');grad.addColorStop(.65,'rgba(0,0,0,.75)');grad.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(player.x,player.y);ctx.arc(player.x,player.y,235,angle-.58,angle+.58);ctx.closePath();ctx.fill();ctx.beginPath();ctx.arc(player.x,player.y,42,0,Math.PI*2);ctx.fill();}
+else{let g=ctx.createRadialGradient(player.x,player.y,5,player.x,player.y,65);g.addColorStop(0,'rgba(0,0,0,.8)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(player.x,player.y,65,0,7);ctx.fill();}
+ctx.restore();
+ctx.fillStyle='#fff';ctx.font='12px Arial';ctx.textAlign='left';ctx.fillText(flashlight?'🔦 LANTERNA LIGADA':'🔦 LANTERNA DESLIGADA',14,H-15);
+}
+function end(success){running=false;$('overlay').style.display='grid';$('overlay').querySelector('h1').textContent=success?'VOCÊ ESCAPOU!':'A BOLA AMARELA TE PEGOU!';$('overlay').querySelector('p').innerHTML=success?`Você encontrou as 3 chaves e escapou em <b>${elapsed.toFixed(1)} segundos</b>!`:`Você encontrou <b>${keysFound.filter(k=>k.got).length}/3 chaves</b> e sobreviveu por <b>${elapsed.toFixed(1)} segundos</b>.`; $('start').textContent='JOGAR NOVAMENTE';}
+})();
+</script></body></html>
